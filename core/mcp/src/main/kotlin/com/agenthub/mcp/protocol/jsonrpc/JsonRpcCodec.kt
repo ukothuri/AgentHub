@@ -2,6 +2,8 @@ package com.agenthub.mcp.protocol.jsonrpc
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -50,6 +52,11 @@ class JsonRpcCodec {
         val hasResult = jsonObject.containsKey("result")
         val hasError = jsonObject.containsKey("error")
 
+        // Reject conflicting protocol fields (method together with result or error)
+        if (hasMethod && (hasResult || hasError)) {
+            throw SerializationException("Invalid JSON-RPC message: cannot contain both 'method' and 'result'/'error'")
+        }
+
         return if (hasMethod) {
             if (hasId) {
                 // Request
@@ -75,7 +82,29 @@ class JsonRpcCodec {
                 throw SerializationException("Response must contain either 'result' or 'error'")
             }
 
-            val response = json.decodeFromJsonElement(JsonRpcResponse.serializer(), jsonObject)
+            val id = jsonObject["id"]?.let {
+                json.decodeFromJsonElement(JsonRpcId.serializer(), it)
+            } ?: JsonRpcId.NullId
+
+            val result: JsonElement? = if (hasResult) {
+                jsonObject["result"] ?: JsonNull
+            } else {
+                null
+            }
+
+            val error: JsonRpcError? = if (hasError && jsonObject["error"] !is JsonNull) {
+                json.decodeFromJsonElement(JsonRpcError.serializer(), jsonObject["error"]!!)
+            } else {
+                null
+            }
+
+            val response = JsonRpcResponse(
+                jsonrpc = jsonrpc,
+                result = result,
+                error = error,
+                id = id
+            )
+
             if (response.error != null) {
                 JsonRpcMessage.ErrorResponse(response)
             } else {

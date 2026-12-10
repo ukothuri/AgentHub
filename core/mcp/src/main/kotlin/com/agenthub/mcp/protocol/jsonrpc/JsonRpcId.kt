@@ -47,20 +47,19 @@ object JsonRpcIdSerializer : KSerializer<JsonRpcId> {
         when (val element = jsonDecoder.decodeJsonElement()) {
             is JsonNull -> return JsonRpcId.NullId
             is JsonPrimitive -> {
-                if (element.booleanOrNull != null) {
-                    throw SerializationException("Boolean IDs are not permitted in JSON-RPC 2.0")
-                }
                 if (element.isString) {
                     val content = element.content
                     if (content.isEmpty()) {
                         throw SerializationException("String ID cannot be empty")
                     }
                     return JsonRpcId.StringId(content)
-                } else {
-                    val longVal = element.longOrNull
-                        ?: throw SerializationException("Unsupported numeric ID format: $element")
-                    return JsonRpcId.NumberId(longVal)
                 }
+                if (element.booleanOrNull != null) {
+                    throw SerializationException("Boolean IDs are not permitted in JSON-RPC 2.0")
+                }
+                val longVal = element.longOrNull
+                    ?: throw SerializationException("Unsupported numeric ID format: $element")
+                return JsonRpcId.NumberId(longVal)
             }
             is JsonObject -> throw SerializationException("Object IDs are not permitted in JSON-RPC 2.0")
             is JsonArray -> throw SerializationException("Array IDs are not permitted in JSON-RPC 2.0")

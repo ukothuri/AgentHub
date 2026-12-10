@@ -41,6 +41,17 @@ class JsonRpcTest {
     }
 
     @Test
+    fun testStringIdsTrueAndFalsePreserved() {
+        val jsonTrueId = """{"jsonrpc":"2.0","method":"ping","id":"true"}"""
+        val decoded1 = codec.decodeMessage(jsonTrueId) as JsonRpcMessage.Request
+        assertEquals(JsonRpcId.StringId("true"), decoded1.request.id)
+
+        val jsonFalseId = """{"jsonrpc":"2.0","method":"ping","id":"false"}"""
+        val decoded2 = codec.decodeMessage(jsonFalseId) as JsonRpcMessage.Request
+        assertEquals(JsonRpcId.StringId("false"), decoded2.request.id)
+    }
+
+    @Test
     fun testRequestSerializationWithNumberId() {
         val request = JsonRpcRequest(
             method = "ping",
@@ -97,6 +108,17 @@ class JsonRpcTest {
     }
 
     @Test
+    fun testExplicitNullResultDistinguished() {
+        val response = JsonRpcResponse(
+            result = JsonNull,
+            id = JsonRpcId.StringId("req-1")
+        )
+        val jsonString = codec.encodeResponse(response)
+        val decodedMsg = codec.decodeMessage(jsonString) as JsonRpcMessage.SuccessResponse
+        assertEquals(JsonNull, decodedMsg.response.result)
+    }
+
+    @Test
     fun testResponseSerializationError() {
         val response = JsonRpcResponse(
             error = JsonRpcError(code = -32601, message = "Method not found"),
@@ -147,6 +169,12 @@ class JsonRpcTest {
     @Test(expected = SerializationException::class)
     fun testArrayIdRejected() {
         val jsonInput = """{"jsonrpc":"2.0","method":"ping","id":[1]}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testConflictingMethodAndResultRejected() {
+        val jsonInput = """{"jsonrpc":"2.0","method":"ping","result":{},"id":1}"""
         codec.decodeMessage(jsonInput)
     }
 
