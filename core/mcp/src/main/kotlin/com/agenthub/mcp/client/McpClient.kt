@@ -1,3 +1,7 @@
+/**
+ * Copyright 2025 AgentHub. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.agenthub.mcp.client
 
 import com.agenthub.mcp.model.GetPromptResult
@@ -28,6 +32,9 @@ import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * Represents the connection lifecycle state of an [McpClient] session.
+ */
 sealed interface ConnectionState {
     object Disconnected : ConnectionState
     object Connecting : ConnectionState
@@ -37,17 +44,27 @@ sealed interface ConnectionState {
     data class Failed(val error: Throwable) : ConnectionState
 }
 
+/**
+ * Metadata about the MCP client instance.
+ */
 data class ClientInfo(
     val name: String = "AgentHub",
     val version: String = "1.0.0"
 )
 
+/**
+ * Metadata about the connected MCP server.
+ */
 data class ServerInfo(
     val name: String,
     val version: String,
     val protocolVersion: String
 )
 
+/**
+ * High-level Model Context Protocol (MCP) client managing transport communication,
+ * initialization handshakes, and capability discovery (Tools, Resources, Prompts).
+ */
 class McpClient(
     private val transport: McpTransport,
     private val clientInfo: ClientInfo = ClientInfo(),
@@ -60,6 +77,9 @@ class McpClient(
     private val pendingRequests = ConcurrentHashMap<String, CompletableDeferred<com.agenthub.mcp.protocol.jsonrpc.JsonRpcResponse>>()
     private val idCounter = AtomicLong(1L)
 
+    /**
+     * Gracefully disconnects the client session and closes underlying transports.
+     */
     fun disconnect() {
         _connectionState.update { ConnectionState.Disconnecting }
         pendingRequests.values.forEach {
@@ -72,6 +92,9 @@ class McpClient(
         _connectionState.update { ConnectionState.Disconnected }
     }
 
+    /**
+     * Establishes connection and performs the MCP initialization handshake.
+     */
     suspend fun connect(timeoutMillis: Long = 10_000L) {
         if (_connectionState.value is ConnectionState.Connected || _connectionState.value is ConnectionState.Initializing) {
             return
@@ -84,7 +107,6 @@ class McpClient(
                 withTimeout(timeoutMillis) {
                     _connectionState.update { ConnectionState.Initializing }
 
-                    // 1. Send initialize request
                     val initId = "init-${idCounter.getAndIncrement()}"
                     val initParams = buildJsonObject {
                         put("protocolVersion", requestedProtocolVersion)
@@ -104,7 +126,6 @@ class McpClient(
                     val responseDeferred = CompletableDeferred<com.agenthub.mcp.protocol.jsonrpc.JsonRpcResponse>()
                     pendingRequests[initId] = responseDeferred
 
-                    // Collect transport events synchronously in coroutine
                     transport.sendRequest(initRequest).collect { event ->
                         handleTransportEvent(event)
                     }
@@ -114,7 +135,6 @@ class McpClient(
                         throw IllegalStateException("Initialization failed: ${initResponse.error.message}")
                     }
 
-                    // Parse server info from result
                     val result = initResponse.result
                     var serverName = "Unknown Server"
                     var serverVersion = "1.0.0"
@@ -130,7 +150,6 @@ class McpClient(
                         } catch (_: Exception) {}
                     }
 
-                    // 2. Send notifications/initialized
                     val initializedNotification = JsonRpcNotification(
                         method = "notifications/initialized"
                     )
@@ -171,6 +190,9 @@ class McpClient(
         }
     }
 
+    /**
+     * Sends a JSON-RPC request to the connected MCP server.
+     */
     suspend fun sendRequest(method: String, params: JsonElement? = null, timeoutMillis: Long = 10_000L): com.agenthub.mcp.protocol.jsonrpc.JsonRpcResponse {
         val state = _connectionState.value
         if (state !is ConnectionState.Connected) {
@@ -197,6 +219,9 @@ class McpClient(
         }
     }
 
+    /**
+     * Discovers available tools provided by the MCP server.
+     */
     suspend fun listTools(cursor: String? = null): ListToolsResult {
         val params = cursor?.let { buildJsonObject { put("cursor", it) } }
         val response = sendRequest("tools/list", params)
@@ -208,6 +233,9 @@ class McpClient(
         } ?: ListToolsResult(emptyList())
     }
 
+    /**
+     * Executes a tool on the MCP server with provided arguments.
+     */
     suspend fun callTool(name: String, arguments: JsonObject? = null): ToolCallResult {
         val params = buildJsonObject {
             put("name", name)
@@ -224,6 +252,9 @@ class McpClient(
         } ?: ToolCallResult(emptyList(), isError = true)
     }
 
+    /**
+     * Lists available resources on the MCP server.
+     */
     suspend fun listResources(cursor: String? = null): ListResourcesResult {
         val params = cursor?.let { buildJsonObject { put("cursor", it) } }
         val response = sendRequest("resources/list", params)
@@ -235,6 +266,9 @@ class McpClient(
         } ?: ListResourcesResult(emptyList())
     }
 
+    /**
+     * Reads a specific resource URI from the MCP server.
+     */
     suspend fun readResource(uri: String): ReadResourceResult {
         val params = buildJsonObject { put("uri", uri) }
         val response = sendRequest("resources/read", params)
@@ -246,6 +280,9 @@ class McpClient(
         } ?: ReadResourceResult(emptyList())
     }
 
+    /**
+     * Lists available prompt templates on the MCP server.
+     */
     suspend fun listPrompts(cursor: String? = null): ListPromptsResult {
         val params = cursor?.let { buildJsonObject { put("cursor", it) } }
         val response = sendRequest("prompts/list", params)
@@ -257,6 +294,9 @@ class McpClient(
         } ?: ListPromptsResult(emptyList())
     }
 
+    /**
+     * Retrieves a specific prompt template with populated arguments.
+     */
     suspend fun getPrompt(name: String, arguments: Map<String, String>? = null): GetPromptResult {
         val params = buildJsonObject {
             put("name", name)

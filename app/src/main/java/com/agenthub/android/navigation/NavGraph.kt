@@ -28,6 +28,8 @@ import com.agenthub.android.features.mcp.playground.ToolPlaygroundRoute
 import com.agenthub.android.features.mcp.playground.ToolPlaygroundViewModel
 import com.agenthub.android.features.mcp.servers.McpServersRoute
 import com.agenthub.android.features.mcp.servers.McpServersViewModel
+import com.agenthub.android.features.settings.SettingsRoute
+import com.agenthub.android.features.settings.SettingsViewModel
 
 sealed class Screen(val route: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     object Servers : Screen("servers", "Servers", Icons.Default.Home)
@@ -111,9 +113,8 @@ fun AgentHubNavGraph(modifier: Modifier = Modifier) {
                 ObservabilityRoute(viewModel = viewModel)
             }
             composable(Screen.Settings.route) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text("Settings & Provider Configuration")
-                }
+                val viewModel: SettingsViewModel = hiltViewModel()
+                SettingsRoute(viewModel = viewModel)
             }
         }
     }

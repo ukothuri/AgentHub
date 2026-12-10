@@ -1,5 +1,6 @@
 package com.agenthub.android.features.mcp.servers
 
+import com.agenthub.mcp.registry.McpConnectionRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -15,10 +16,12 @@ import org.junit.Test
 class McpServersViewModelTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
+    private lateinit var registry: McpConnectionRegistry
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        registry = McpConnectionRegistry()
     }
 
     @After
@@ -28,7 +31,7 @@ class McpServersViewModelTest {
 
     @Test
     fun testInitialStateLoadsDefaultServer() = runTest {
-        val viewModel = McpServersViewModel()
+        val viewModel = McpServersViewModel(registry)
         val state = viewModel.uiState.value
 
         assertEquals(false, state.isLoading)
@@ -38,7 +41,7 @@ class McpServersViewModelTest {
 
     @Test
     fun testAddServerAction() = runTest {
-        val viewModel = McpServersViewModel()
+        val viewModel = McpServersViewModel(registry)
         viewModel.onAction(McpServersAction.AddServer("Test Server", "https://test.com/mcp"))
 
         val state = viewModel.uiState.value
@@ -49,7 +52,7 @@ class McpServersViewModelTest {
 
     @Test
     fun testDeleteServerAction() = runTest {
-        val viewModel = McpServersViewModel()
+        val viewModel = McpServersViewModel(registry)
         val serverId = viewModel.uiState.value.servers[0].id
 
         viewModel.onAction(McpServersAction.DeleteServer(serverId))

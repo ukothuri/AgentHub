@@ -4,10 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.agenthub.mcp.agent.AgentEvent
 import com.agenthub.mcp.agent.AgentHarness
-import com.agenthub.mcp.client.McpClient
 import com.agenthub.mcp.llm.DemoLlmProvider
-import com.agenthub.mcp.transport.StreamableHttpTransport
-import com.agenthub.mcp.transport.TransportConfig
+import com.agenthub.mcp.registry.McpConnectionRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,25 +16,14 @@ import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
-class ChatViewModel @Inject constructor() : ViewModel() {
+class ChatViewModel @Inject constructor(
+    private val connectionRegistry: McpConnectionRegistry
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
-    private val mcpClient: McpClient
     private val llmProvider = DemoLlmProvider()
-    private val harness: AgentHarness
-
-    init {
-        val transport = StreamableHttpTransport(
-            TransportConfig(
-                endpointUrl = "https://mcp.deepwiki.com/mcp",
-                allowInsecureHttpForTests = false
-            )
-        )
-        mcpClient = McpClient(transport)
-        harness = AgentHarness(mcpClient, llmProvider)
-    }
 
     fun onAction(action: ChatAction) {
         when (action) {
@@ -65,19 +52,27 @@ class ChatViewModel @Inject constructor() : ViewModel() {
                 messages = it.messages + userMessage,
                 inputText = "",
                 isGenerating = true,
-                currentStatus = "Initializing agent...",
+                currentStatus = "Initializing agent across connected MCP servers...",
                 errorMessage = null
             )
         }
 
         viewModelScope.launch {
             try {
-                // Ensure client is connected
-                if (mcpClient.connectionState.value !is com.agenthub.mcp.client.ConnectionState.Connected) {
-                    try {
-                        mcpClient.connect()
-                    } catch (_: Exception) {}
+                val activeSessions = connectionRegistry.activeSessions.value
+                val primaryClient = activeSessions.values.firstOrNull()?.client
+                if (primaryClient == null) {
+                    _uiState.update {
+                        it.copy(
+                            isGenerating = false,
+                            currentStatus = null,
+                            errorMessage = "No active MCP server connection found. Please connect to a server in the Servers tab."
+                        )
+                    }
+                    return@launch
                 }
+
+                val harness = AgentHarness(primaryClient, llmProvider)
 
                 harness.executeObjective(query).collect { event ->
                     when (event) {
@@ -130,12 +125,5 @@ class ChatViewModel @Inject constructor() : ViewModel() {
                 }
             }
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        try {
-            mcpClient.disconnect()
-        } catch (_: Exception) {}
     }
 }
