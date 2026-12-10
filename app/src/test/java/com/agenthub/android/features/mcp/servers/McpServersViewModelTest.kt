@@ -32,19 +32,19 @@ class McpServersViewModelTest {
         val state = viewModel.uiState.value
 
         assertEquals(false, state.isLoading)
-        assertEquals(1, state.servers.size)
-        assertEquals("Localhost Filesystem MCP", state.servers[0].name)
+        assertEquals(2, state.servers.size)
+        assertEquals("DeepWiki Public MCP", state.servers[0].name)
     }
 
     @Test
     fun testAddServerAction() = runTest {
         val viewModel = McpServersViewModel()
-        viewModel.onAction(McpServersAction.AddServer("Test Server", "http://test.com/mcp"))
+        viewModel.onAction(McpServersAction.AddServer("Test Server", "https://test.com/mcp"))
 
         val state = viewModel.uiState.value
-        assertEquals(2, state.servers.size)
-        assertEquals("Test Server", state.servers[1].name)
-        assertEquals("http://test.com/mcp", state.servers[1].endpointUrl)
+        assertEquals(3, state.servers.size)
+        assertEquals("Test Server", state.servers[2].name)
+        assertEquals("https://test.com/mcp", state.servers[2].endpointUrl)
     }
 
     @Test
@@ -55,6 +55,6 @@ class McpServersViewModelTest {
         viewModel.onAction(McpServersAction.DeleteServer(serverId))
 
         val state = viewModel.uiState.value
-        assertEquals(0, state.servers.size)
+        assertEquals(1, state.servers.size)
     }
 }

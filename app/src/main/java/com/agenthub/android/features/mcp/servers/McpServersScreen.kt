@@ -62,7 +62,7 @@ fun McpServersScreen(
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (uiState.servers.isEmpty()) {
                 Text(
-                    text = "No MCP servers configured.\nTap '+' to add one.",
+                    text = "No MCP servers configured.\nTap '+' to add one or select a public preset.",
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -72,11 +72,49 @@ fun McpServersScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item {
+                        Text(
+                            text = "Verified Public MCP Presets",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onAction(McpServersAction.AddPresetServer("DeepWiki MCP", "https://mcp.deepwiki.com/mcp"))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Add DeepWiki")
+                            }
+                            Button(
+                                onClick = {
+                                    onAction(McpServersAction.AddPresetServer("Context7 MCP", "https://mcp.context7.com/mcp"))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Add Context7")
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    }
+
                     items(uiState.servers, key = { it.id }) { server ->
+                        val connectionStatus = uiState.connectionStatusMap[server.id] ?: "Disconnected"
+                        val isConnected = connectionStatus.startsWith("Connected")
+
                         McpServerCard(
                             server = server,
-                            onToggle = { onAction(McpServersAction.ToggleServer(server.id)) },
-                            onDelete = { onAction(McpServersAction.DeleteServer(server.id)) }
+                            connectionStatus = connectionStatus,
+                            isConnected = isConnected,
+                            onDelete = { onAction(McpServersAction.DeleteServer(server.id)) },
+                            onConnect = { onAction(McpServersAction.ConnectServer(server.id)) },
+                            onDisconnect = { onAction(McpServersAction.DisconnectServer(server.id)) }
                         )
                     }
                 }
@@ -97,7 +135,7 @@ fun McpServersScreen(
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add MCP Server") },
+            title = { Text("Add Custom MCP Server") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -109,7 +147,7 @@ fun McpServersScreen(
                     OutlinedTextField(
                         value = urlInput,
                         onValueChange = { urlInput = it },
-                        label = { Text("Endpoint URL") },
+                        label = { Text("Endpoint URL (HTTPS)") },
                         singleLine = true
                     )
                 }
@@ -138,44 +176,67 @@ fun McpServersScreen(
 @Composable
 fun McpServerCard(
     server: McpServerConfig,
-    onToggle: () -> Unit,
+    connectionStatus: String,
+    isConnected: Boolean,
     onDelete: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .padding(16.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxWidth()
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = server.name,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = server.endpointUrl,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = server.isEnabled,
-                    onCheckedChange = { onToggle() }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = server.name,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = server.endpointUrl,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = "Delete Server",
                         tint = MaterialTheme.colorScheme.error
                     )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Status: $connectionStatus",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (isConnected) {
+                    OutlinedButton(onClick = onDisconnect) {
+                        Text("Disconnect")
+                    }
+                } else {
+                    Button(onClick = onConnect) {
+                        Text("Connect")
+                    }
                 }
             }
         }
@@ -189,9 +250,10 @@ fun McpServersScreenPreview() {
         McpServersScreen(
             uiState = McpServersUiState(
                 servers = listOf(
-                    McpServerConfig("1", "Local Filesystem MCP", "http://localhost:3000/mcp", true),
-                    McpServerConfig("2", "Remote Memory MCP", "https://mcp.example.com/sse", false)
-                )
+                    McpServerConfig("1", "DeepWiki Public MCP", "https://mcp.deepwiki.com/mcp", true),
+                    McpServerConfig("2", "Context7 Public MCP", "https://mcp.context7.com/mcp", false)
+                ),
+                connectionStatusMap = mapOf("1" to "Connected (2025-03-26)")
             ),
             onAction = {}
         )
