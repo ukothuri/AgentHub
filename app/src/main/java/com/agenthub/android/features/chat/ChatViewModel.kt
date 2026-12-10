@@ -2,9 +2,10 @@ package com.agenthub.android.features.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.agenthub.android.data.repository.ProviderConfigurationRepository
 import com.agenthub.mcp.agent.AgentEvent
 import com.agenthub.mcp.agent.AgentHarness
-import com.agenthub.mcp.llm.DemoLlmProvider
+import com.agenthub.mcp.llm.LlmProviderFactory
 import com.agenthub.mcp.registry.McpConnectionRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,13 +18,14 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ChatViewModel @Inject constructor(
-    private val connectionRegistry: McpConnectionRegistry
+    private val connectionRegistry: McpConnectionRegistry,
+    private val providerConfigRepo: ProviderConfigurationRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
-    private val llmProvider = DemoLlmProvider()
+    private val providerFactory = LlmProviderFactory()
 
     fun onAction(action: ChatAction) {
         when (action) {
@@ -52,7 +54,7 @@ class ChatViewModel @Inject constructor(
                 messages = it.messages + userMessage,
                 inputText = "",
                 isGenerating = true,
-                currentStatus = "Initializing agent across connected MCP servers...",
+                currentStatus = "Initializing agent with configured LLM provider...",
                 errorMessage = null
             )
         }
@@ -72,6 +74,8 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
 
+                val config = providerConfigRepo.config.value
+                val llmProvider = providerFactory.createProvider(config)
                 val harness = AgentHarness(primaryClient, llmProvider)
 
                 harness.executeObjective(query).collect { event ->
@@ -95,8 +99,9 @@ class ChatViewModel @Inject constructor(
                                 content = event.answer
                             )
                             _uiState.update {
+                                val modeText = if (config.isLiveMode) " [Live: ${config.selectedProvider}]" else " [Demo Mode]"
                                 it.copy(
-                                    messages = it.messages + assistantMsg,
+                                    messages = it.messages + assistantMsg.copy(content = assistantMsg.content + modeText),
                                     isGenerating = false,
                                     currentStatus = null,
                                     totalInputTokens = it.totalInputTokens + event.inputTokens,
