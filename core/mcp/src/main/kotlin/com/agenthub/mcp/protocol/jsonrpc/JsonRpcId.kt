@@ -8,10 +8,13 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
 @Serializable(with = JsonRpcIdSerializer::class)
@@ -41,22 +44,26 @@ object JsonRpcIdSerializer : KSerializer<JsonRpcId> {
 
     override fun deserialize(decoder: Decoder): JsonRpcId {
         val jsonDecoder = decoder as? JsonDecoder ?: throw SerializationException("Expected JsonDecoder")
-        val element = try {
-            jsonDecoder.decodeJsonElement()
-        } catch (_: Exception) {
-            JsonNull
-        }
-        return when (element) {
+        when (val element = jsonDecoder.decodeJsonElement()) {
+            is JsonNull -> return JsonRpcId.NullId
             is JsonPrimitive -> {
+                if (element.booleanOrNull != null) {
+                    throw SerializationException("Boolean IDs are not permitted in JSON-RPC 2.0")
+                }
                 if (element.isString) {
-                    JsonRpcId.StringId(element.content)
+                    val content = element.content
+                    if (content.isEmpty()) {
+                        throw SerializationException("String ID cannot be empty")
+                    }
+                    return JsonRpcId.StringId(content)
                 } else {
-                    element.longOrNull?.let { JsonRpcId.NumberId(it) }
-                        ?: JsonRpcId.StringId(element.content)
+                    val longVal = element.longOrNull
+                        ?: throw SerializationException("Unsupported numeric ID format: $element")
+                    return JsonRpcId.NumberId(longVal)
                 }
             }
-            is JsonNull -> JsonRpcId.NullId
-            else -> JsonRpcId.NullId
+            is JsonObject -> throw SerializationException("Object IDs are not permitted in JSON-RPC 2.0")
+            is JsonArray -> throw SerializationException("Array IDs are not permitted in JSON-RPC 2.0")
         }
     }
 }

@@ -1,32 +1,37 @@
-# MCP Protocol Foundation (JSON-RPC 2.0)
+# MCP Protocol Foundation (JSON-RPC 2.0 & Hardening)
 
-## 1. Overview & Supported Protocol Revisions
-AgentHub implements the Model Context Protocol (MCP) specification revision **`2024-11-05`**.
-JSON-RPC 2.0 serves as the underlying wire protocol for all MCP client-server communication.
+## 1. Overview & Protocol Revision History
+AgentHub implements the JSON-RPC 2.0 transport messaging foundation for the Model Context Protocol (MCP).
 
-## 2. JSON-RPC Fundamentals & Responsibilities
-- **JSON-RPC Responsibilities**: Message serialization/deserialization, structural invariants (e.g., `jsonrpc: "2.0"`, request vs notification distinction, result vs error exclusivity, ID correlation, and type-safe parameter encoding).
-- **Transport Responsibilities (Deferred to B2)**: HTTP POST, SSE event streams, headers, connection state, and socket lifecycle.
-- **Client Session Responsibilities (Deferred to Checkpoint C)**: Initialization handshake, capability negotiation, ping, tool discovery, and tool execution.
+| Revision | Relevance to AgentHub |
+| :--- | :--- |
+| `2024-11-05` | Legacy HTTP+SSE (Out of scope) |
+| `2025-03-26` | Introduced Streamable HTTP transport |
+| `2025-06-18` | Subsequent protocol revision |
+| `2025-11-25` | Earlier handshake-based protocol |
+| `2026-07-28` | Current stable revision; per-request version negotiation |
 
-## 3. Message Structure & Concrete Examples
+**Version Negotiation**: During initialization, the client sends a single protocol version string in `params.protocolVersion` (not a list of supported versions). If the server selects an unsupported version, initialization fails.
+
+## 2. JSON-RPC Responsibilities & Codec Architecture
+- **`JsonRpcCodec`**: Centralizes production serialization and structural envelope validation (`jsonrpc == "2.0"`, required fields, request vs notification distinction, result vs error exclusivity) while preserving forward compatibility for legitimate extension fields.
+- **`JsonRpcIdSerializer`**: Enforces strict ID validation, rejecting booleans, objects, arrays, and malformed numeric formats without swallowing decoder exceptions.
+
+## 3. Message Structure & Examples
 
 ### A. Request
-Used by the client to invoke remote methods (e.g., `initialize`, `tools/list`, `tools/call`).
 ```json
 {
   "jsonrpc": "2.0",
   "method": "initialize",
   "params": {
-    "protocolVersion": "2024-11-05",
-    "capabilities": {}
+    "protocolVersion": "2025-03-26"
   },
   "id": "req-1"
 }
 ```
 
 ### B. Notification
-A message sent without an `id` expecting no response (e.g., `notifications/initialized`).
 ```json
 {
   "jsonrpc": "2.0",
@@ -58,11 +63,8 @@ A message sent without an `id` expecting no response (e.g., `notifications/initi
 ```
 
 ## 4. Standard Error Codes
-- `-32700`: Parse error (invalid JSON)
-- `-32600`: Invalid Request (not a valid JSON-RPC request object)
+- `-32700`: Parse error
+- `-32600`: Invalid Request
 - `-32601`: Method not found
 - `-32602`: Invalid params
-- `-32603`: Internal JSON-RPC error
-
-## 5. Serialization Strategy
-Kotlinx Serialization with custom `JsonRpcIdSerializer` handles string, numeric, and null IDs polymorphically, while `JsonElement` preserves arbitrary tool parameters and result payloads without hardcoded data structures.
+- `-32603`: Internal error

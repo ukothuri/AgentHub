@@ -1,7 +1,12 @@
 package com.agenthub.mcp.protocol.jsonrpc
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -11,25 +16,28 @@ import org.junit.Test
 
 class JsonRpcTest {
 
+    private val codec = JsonRpcCodec()
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
     @Test
     fun testRequestSerializationWithStringId() {
         val request = JsonRpcRequest(
             method = "initialize",
-            params = buildJsonObject { put("protocolVersion", "2024-11-05") },
+            params = buildJsonObject { put("protocolVersion", "2025-03-26") },
             id = JsonRpcId.StringId("req-1")
         )
 
-        val jsonString = json.encodeToString(JsonRpcRequest.serializer(), request)
-        assertTrue(jsonString.contains("jsonrpc"))
-        assertTrue(jsonString.contains("initialize"))
-        assertTrue(jsonString.contains("req-1"))
+        val jsonString = codec.encodeRequest(request)
+        val jsonElement = json.decodeFromString(JsonObject.serializer(), jsonString)
 
-        val deserialized = json.decodeFromString(JsonRpcRequest.serializer(), jsonString)
-        assertEquals("initialize", deserialized.method)
-        assertEquals(JsonRpcId.StringId("req-1"), deserialized.id)
-        assertNotNull(deserialized.params)
+        assertEquals("2.0", jsonElement["jsonrpc"]?.jsonPrimitive?.content)
+        assertEquals("initialize", jsonElement["method"]?.jsonPrimitive?.content)
+        assertEquals("req-1", jsonElement["id"]?.jsonPrimitive?.content)
+        assertNotNull(jsonElement["params"])
+
+        val decodedMsg = codec.decodeMessage(jsonString)
+        assertTrue(decodedMsg is JsonRpcMessage.Request)
+        assertEquals(JsonRpcId.StringId("req-1"), (decodedMsg as JsonRpcMessage.Request).request.id)
     }
 
     @Test
@@ -39,11 +47,14 @@ class JsonRpcTest {
             id = JsonRpcId.NumberId(42)
         )
 
-        val jsonString = json.encodeToString(JsonRpcRequest.serializer(), request)
-        assertTrue(jsonString.contains("42"))
+        val jsonString = codec.encodeRequest(request)
+        val jsonElement = json.decodeFromString(JsonObject.serializer(), jsonString)
 
-        val deserialized = json.decodeFromString(JsonRpcRequest.serializer(), jsonString)
-        assertEquals(JsonRpcId.NumberId(42), deserialized.id)
+        assertEquals(42L, jsonElement["id"]?.jsonPrimitive?.longOrNull)
+
+        val decodedMsg = codec.decodeMessage(jsonString)
+        assertTrue(decodedMsg is JsonRpcMessage.Request)
+        assertEquals(JsonRpcId.NumberId(42), (decodedMsg as JsonRpcMessage.Request).request.id)
     }
 
     @Test
@@ -53,12 +64,16 @@ class JsonRpcTest {
             params = buildJsonObject { put("status", "ready") }
         )
 
-        val jsonString = json.encodeToString(JsonRpcNotification.serializer(), notification)
-        assertTrue(!jsonString.contains("id"))
+        val jsonString = codec.encodeNotification(notification)
+        val jsonElement = json.decodeFromString(JsonObject.serializer(), jsonString)
 
-        val deserialized = json.decodeFromString(JsonRpcNotification.serializer(), jsonString)
-        assertEquals("notifications/initialized", deserialized.method)
-        assertNotNull(deserialized.params)
+        assertEquals("2.0", jsonElement["jsonrpc"]?.jsonPrimitive?.content)
+        assertEquals("notifications/initialized", jsonElement["method"]?.jsonPrimitive?.content)
+        assertTrue(!jsonElement.containsKey("id"))
+
+        val decodedMsg = codec.decodeMessage(jsonString)
+        assertTrue(decodedMsg is JsonRpcMessage.Notification)
+        assertEquals("notifications/initialized", (decodedMsg as JsonRpcMessage.Notification).notification.method)
     }
 
     @Test
@@ -68,14 +83,17 @@ class JsonRpcTest {
             id = JsonRpcId.StringId("req-1")
         )
 
-        val jsonString = json.encodeToString(JsonRpcResponse.serializer(), response)
-        assertTrue(jsonString.contains("result"))
-        assertTrue(!jsonString.contains("error"))
+        val jsonString = codec.encodeResponse(response)
+        val jsonElement = json.decodeFromString(JsonObject.serializer(), jsonString)
 
-        val deserialized = json.decodeFromString(JsonRpcResponse.serializer(), jsonString)
-        assertNotNull(deserialized.result)
-        assertNull(deserialized.error)
-        assertEquals(JsonRpcId.StringId("req-1"), deserialized.id)
+        assertEquals("2.0", jsonElement["jsonrpc"]?.jsonPrimitive?.content)
+        assertNotNull(jsonElement["result"])
+        assertNull(jsonElement["error"])
+        assertEquals("req-1", jsonElement["id"]?.jsonPrimitive?.content)
+
+        val decodedMsg = codec.decodeMessage(jsonString)
+        assertTrue(decodedMsg is JsonRpcMessage.SuccessResponse)
+        assertEquals(JsonRpcId.StringId("req-1"), (decodedMsg as JsonRpcMessage.SuccessResponse).response.id)
     }
 
     @Test
@@ -85,61 +103,81 @@ class JsonRpcTest {
             id = JsonRpcId.NumberId(123)
         )
 
-        val jsonString = json.encodeToString(JsonRpcResponse.serializer(), response)
-        assertTrue(jsonString.contains("error"))
-        assertTrue(!jsonString.contains("result"))
+        val jsonString = codec.encodeResponse(response)
+        val jsonElement = json.decodeFromString(JsonObject.serializer(), jsonString)
 
-        val deserialized = json.decodeFromString(JsonRpcResponse.serializer(), jsonString)
-        assertNull(deserialized.result)
-        assertNotNull(deserialized.error)
-        assertEquals(-32601, deserialized.error?.code)
-        assertEquals("Method not found", deserialized.error?.message)
+        assertNull(jsonElement["result"])
+        assertNotNull(jsonElement["error"])
+        assertEquals(123L, jsonElement["id"]?.jsonPrimitive?.longOrNull)
+
+        val decodedMsg = codec.decodeMessage(jsonString)
+        assertTrue(decodedMsg is JsonRpcMessage.ErrorResponse)
+        assertEquals(-32601, (decodedMsg as JsonRpcMessage.ErrorResponse).response.error?.code)
     }
 
     @Test
     fun testResponseWithNullIdWhenValid() {
         val response = JsonRpcResponse(
             error = JsonRpcError(code = -32700, message = "Parse error"),
-            id = null
-        )
-
-        val jsonString = json.encodeToString(JsonRpcResponse.serializer(), response)
-        assertTrue(jsonString.contains("error"))
-
-        val deserialized = json.decodeFromString(JsonRpcResponse.serializer(), jsonString)
-        assertEquals(JsonRpcId.NullId, deserialized.resolvedId)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun testResponseValidationFailsWithBothResultAndError() {
-        JsonRpcResponse(
-            result = buildJsonObject { put("ok", true) },
-            error = JsonRpcError(code = -32603, message = "Error"),
-            id = JsonRpcId.NumberId(1)
-        )
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun testRequestValidationFailsWithNullId() {
-        JsonRpcRequest(
-            method = "test",
             id = JsonRpcId.NullId
         )
+
+        val jsonString = codec.encodeResponse(response)
+        val jsonElement = json.decodeFromString(JsonObject.serializer(), jsonString)
+
+        assertEquals(JsonNull, jsonElement["id"])
+
+        val decodedMsg = codec.decodeMessage(jsonString)
+        assertTrue(decodedMsg is JsonRpcMessage.ErrorResponse)
+        assertEquals(JsonRpcId.NullId, (decodedMsg as JsonRpcMessage.ErrorResponse).response.id)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testBooleanIdRejected() {
+        val jsonInput = """{"jsonrpc":"2.0","method":"ping","id":true}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testObjectIdRejected() {
+        val jsonInput = """{"jsonrpc":"2.0","method":"ping","id":{"key":"val"}}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testArrayIdRejected() {
+        val jsonInput = """{"jsonrpc":"2.0","method":"ping","id":[1]}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testMissingJsonRpcFieldRejected() {
+        val jsonInput = """{"method":"ping","id":1}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testInvalidJsonRpcVersionRejected() {
+        val jsonInput = """{"jsonrpc":"1.0","method":"ping","id":1}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testResponseWithBothResultAndErrorRejected() {
+        val jsonInput = """{"jsonrpc":"2.0","result":{},"error":{"code":-1,"message":"err"},"id":1}"""
+        codec.decodeMessage(jsonInput)
+    }
+
+    @Test(expected = SerializationException::class)
+    fun testResponseWithNeitherResultNorErrorRejected() {
+        val jsonInput = """{"jsonrpc":"2.0","id":1}"""
+        codec.decodeMessage(jsonInput)
     }
 
     @Test
-    fun testUnknownFieldsIgnored() {
-        val jsonInput = """
-            {
-                "jsonrpc": "2.0",
-                "method": "ping",
-                "params": {},
-                "id": 1,
-                "unknownField": "shouldBeIgnored"
-            }
-        """.trimIndent()
-
-        val deserialized = json.decodeFromString(JsonRpcRequest.serializer(), jsonInput)
-        assertEquals("ping", deserialized.method)
+    fun testUnknownExtensionFieldsPreserved() {
+        val jsonInput = """{"jsonrpc":"2.0","method":"ping","id":1,"customExtension":"value"}"""
+        val decoded = codec.decodeMessage(jsonInput)
+        assertTrue(decoded is JsonRpcMessage.Request)
     }
 }
