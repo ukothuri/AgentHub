@@ -1,3 +1,7 @@
+/**
+ * Copyright 2025 AgentHub. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.agenthub.android
 
 import android.os.Bundle
@@ -11,8 +15,15 @@ import androidx.compose.ui.Modifier
 import com.agenthub.android.navigation.AgentHubNavGraph
 import dagger.hilt.android.AndroidEntryPoint
 
+/**
+ * Main entry point [ComponentActivity] annotated with `@AndroidEntryPoint` hosting
+ * the AgentHub Jetpack Compose navigation graph and Material 3 theme.
+ */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    /**
+     * Called when the activity is starting. Sets up edge-to-edge layout and compose content.
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

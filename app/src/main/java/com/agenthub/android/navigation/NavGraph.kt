@@ -1,3 +1,7 @@
+/**
+ * Copyright 2025 AgentHub. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.agenthub.android.navigation
 
 import androidx.compose.foundation.layout.Box
@@ -31,6 +35,9 @@ import com.agenthub.android.features.mcp.servers.McpServersViewModel
 import com.agenthub.android.features.settings.SettingsRoute
 import com.agenthub.android.features.settings.SettingsViewModel
 
+/**
+ * Sealed class defining the 7 navigation destinations in AgentHub.
+ */
 sealed class Screen(val route: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     object Servers : Screen("servers", "Servers", Icons.Default.Home)
     object Tools : Screen("tools", "Tools", Icons.Default.Build)
@@ -41,6 +48,9 @@ sealed class Screen(val route: String, val title: String, val icon: androidx.com
     object Settings : Screen("settings", "Settings", Icons.Default.Settings)
 }
 
+/**
+ * Main Jetpack Compose navigation graph hosting the bottom navigation bar and screen destinations.
+ */
 @Composable
 fun AgentHubNavGraph(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
