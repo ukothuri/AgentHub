@@ -1,5 +1,6 @@
 package com.agenthub.mcp.protocol.jsonrpc
 
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -31,6 +32,10 @@ class JsonRpcCodec {
 
     fun encodeResponse(response: JsonRpcResponse): String {
         return json.encodeToString(JsonRpcResponse.serializer(), response)
+    }
+
+    fun <T> decodeFromJsonElement(deserializer: DeserializationStrategy<T>, element: JsonElement): T {
+        return json.decodeFromJsonElement(deserializer, element)
     }
 
     fun decodeMessage(jsonString: String): JsonRpcMessage {
